@@ -26,43 +26,7 @@ app.get("/api/resources", (req, res) => {
   res.json(resources);
 });
 
-const validateResource = (resource) => {
-  const schema = Joi.object({
-    name: Joi.string().trim().min(3).max(60).required(),
-    category: Joi.string().valid("video", "shopping").required(),
-    description: Joi.string().trim().min(10).max(200).required(),
-    skill_level: Joi.string()
-      .valid("Beginner", "Intermediate", "Advanced", "All levels")
-      .required(),
-    link: Joi.string().trim().uri().required(),
-  });
 
-  return schema.validate(resource);
-};
-
-app.post("/api/resources", upload.single("img"), (req, res) => {
-  const result = validateResource(req.body);
-
-  if (result.error) {
-    // throw away the uploaded file if the data was bad
-    if (req.file) fs.unlink(req.file.path, () => {});
-    res.status(400).send(result.error.details[0].message);
-    return;
-  }
-
-  const newResource = {
-    _id: Math.max(...resources.map((r) => r._id)) + 1,
-    img_name: req.file ? `images/${req.file.filename}` : "images/default.png",
-    name: result.value.name,
-    category: result.value.category,
-    description: result.value.description,
-    skill_level: result.value.skill_level,
-    link: result.value.link,
-  };
-
-  resources.push(newResource);
-  res.status(200).json(newResource);
-});
 const port = process.env.PORT || 3001;
 app.listen(port, () => {
   console.log("Server running on port " + port);
