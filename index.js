@@ -32,6 +32,3 @@ app.listen(port, () => {
   console.log("Server running on port " + port);
 });
 
-app.get("/api/resources", (req, res) => {
-  res.json(resources);
-});
