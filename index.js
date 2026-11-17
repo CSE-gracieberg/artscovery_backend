@@ -1,9 +1,22 @@
 const express = require("express");
 const cors = require("cors");
+const Joi = require("joi");
+const multer = require("multer");
+const fs = require("fs");
+const path = require("path");
 const app = express();
 
 app.use(cors());
-app.use("/images", express.static("images"));
+app.use(express.json());
+app.use("/images", express.static(path.join(__dirname, "images")));
+
+// saves uploaded logos into the images folder with a unique name
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, path.join(__dirname, "images")),
+  filename: (req, file, cb) =>
+    cb(null, Date.now() + "-" + file.originalname.replace(/\s+/g, "-")),
+});
+const upload = multer({ storage });
 
 app.get("/", (req, res) => {
   res.sendFile(__dirname + "/index.html");
@@ -26,9 +39,46 @@ app.get("/api/resources", (req, res) => {
   res.json(resources);
 });
 
+// Joi rules. The React form uses the same limits.
+const validateResource = (resource) => {
+  const schema = Joi.object({
+    name: Joi.string().trim().min(3).max(60).required(),
+    category: Joi.string().valid("video", "shopping").required(),
+    description: Joi.string().trim().min(10).max(200).required(),
+    skill_level: Joi.string()
+      .valid("Beginner", "Intermediate", "Advanced", "All levels")
+      .required(),
+    link: Joi.string().trim().uri({ scheme: ["http", "https"] }).required(),
+  });
+
+  return schema.validate(resource);
+};
+
+app.post("/api/resources", upload.single("img"), (req, res) => {
+  const result = validateResource(req.body);
+
+  if (result.error) {
+    // throw away the uploaded file if the data was bad
+    if (req.file) fs.unlink(req.file.path, () => {});
+    res.status(400).send(result.error.details[0].message);
+    return;
+  }
+
+  const newResource = {
+    _id: Math.max(...resources.map((r) => r._id)) + 1,
+    img_name: req.file ? `images/${req.file.filename}` : "images/default.png",
+    name: result.value.name,
+    category: result.value.category,
+    description: result.value.description,
+    skill_level: result.value.skill_level,
+    link: result.value.link,
+  };
+
+  resources.push(newResource);
+  res.status(200).json(newResource);
+});
 
 const port = process.env.PORT || 3001;
 app.listen(port, () => {
   console.log("Server running on port " + port);
 });
-
