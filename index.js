@@ -39,7 +39,7 @@ app.get("/api/resources", (req, res) => {
   res.json(resources);
 });
 
-// Joi rules. The React form uses the same limits.
+
 const validateResource = (resource) => {
   const schema = Joi.object({
     name: Joi.string().trim().min(3).max(60).required(),
@@ -58,7 +58,6 @@ app.post("/api/resources", upload.single("img"), (req, res) => {
   const result = validateResource(req.body);
 
   if (result.error) {
-    // throw away the uploaded file if the data was bad
     if (req.file) fs.unlink(req.file.path, () => {});
     res.status(400).send(result.error.details[0].message);
     return;
@@ -76,6 +75,60 @@ app.post("/api/resources", upload.single("img"), (req, res) => {
 
   resources.push(newResource);
   res.status(200).json(newResource);
+});
+
+const removeUploadedImage = (imgName) => {
+  const file = path.basename(imgName);
+  // uploaded files start with a timestamp
+  if (/^\d{10,}-/.test(file)) {
+    fs.unlink(path.join(__dirname, "images", file), () => {});
+  }
+};
+
+app.put("/api/resources/:id", upload.single("img"), (req, res) => {
+  const resource = resources.find((r) => r._id === parseInt(req.params.id));
+
+  if (!resource) {
+    if (req.file) fs.unlink(req.file.path, () => {});
+    res.status(404).send("Resource not found");
+    return;
+  }
+
+  const result = validateResource(req.body);
+
+  if (result.error) {
+    if (req.file) fs.unlink(req.file.path, () => {});
+    res.status(400).send(result.error.details[0].message);
+    return;
+  }
+
+  // a new logo replaces the old one; no upload keeps the current logo
+  if (req.file) {
+    removeUploadedImage(resource.img_name);
+    resource.img_name = `images/${req.file.filename}`;
+  }
+
+  resource.name = result.value.name;
+  resource.category = result.value.category;
+  resource.description = result.value.description;
+  resource.skill_level = result.value.skill_level;
+  resource.link = result.value.link;
+
+  res.status(200).json(resource);
+});
+
+app.delete("/api/resources/:id", (req, res) => {
+  const index = resources.findIndex((r) => r._id === parseInt(req.params.id));
+
+  if (index === -1) {
+    res.status(404).send("Resource not found");
+    return;
+  }
+
+  const [removed] = resources.splice(index, 1);
+  removeUploadedImage(removed.img_name);
+
+  res.status(200).json(removed);
 });
 
 const port = process.env.PORT || 3001;
